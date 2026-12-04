@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 DB_PATH = "birmarket.db"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     "Accept": "application/json",
     "Content-Type": "application/json"
 }
@@ -64,7 +64,6 @@ def check_stock_and_seller(cart_id, product):
                 "price": item["price"],
                 "stock": item["offer_quantity"]
             })
-            # Səbətdən silirik ki, növbəti məhsula mane olmasın
             requests.delete(f"{url}/{item['id']}", headers=HEADERS)
     return results
 
@@ -75,7 +74,6 @@ def run():
     yesterday = str(date.today() - timedelta(days=1))
     cart_id = create_cart()
 
-    # Nümunə üçün ilk 5 səhifə (bütün sayt üçün range-i artıra bilərik)
     for page in range(1, 6):
         cat_url = f"https://umico.az{page}&per_page=48&sort=category_popular_score"
         resp = requests.get(cat_url, headers=HEADERS).json()
