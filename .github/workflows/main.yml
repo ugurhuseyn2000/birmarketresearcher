@@ -2,8 +2,8 @@ name: Birmarket Tracker & Bot
 
 on:
   schedule:
-    - cron: '0 23 * * *' # Hər gecə saat 03:00 (Bakı vaxtı) scraper işləyir
-  workflow_dispatch:      # cron-job.org hər 5 dəqiqədən bir bunu işə salır
+    - cron: '0 23 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,8 +17,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install -r requirements.txt
-      - name: Run Scraper (only on schedule)
-        if: github.event_name == 'schedule'
+      - name: Run Scraper
         run: python scraper.py
       - name: Run Telegram Bot
         env:
