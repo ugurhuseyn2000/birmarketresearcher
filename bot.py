@@ -17,6 +17,8 @@ def send_msg(chat_id, text):
     requests.post(f"{URL}/sendMessage", json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
 
 def query_sales(filter_type, value, days=1):
+    if not os.path.exists(DB_PATH):
+        return []
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
     start_date = str(date.today() - timedelta(days=days-1))
@@ -46,7 +48,6 @@ def query_sales(filter_type, value, days=1):
     return rows
 
 def handle_message(text):
-    # Format: kod 2072299 7  | ad Finish 30 | kat yastıq 1
     parts = text.strip().split()
     if len(parts) < 2 or parts[0].lower() not in ["kod", "ad", "kat"]:
         return (
