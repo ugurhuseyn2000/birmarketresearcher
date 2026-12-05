@@ -1,0 +1,28 @@
+name: Run Scraper (Baza Yenilə)
+
+on:
+  schedule:
+    - cron: '0 23 * * *' # Hər gecə saat 03:00-da avtomatik işləyir
+  workflow_dispatch:      # Əl ilə basanda 100% işləyir
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Run Scraper
+        run: python scraper.py
+      - name: Save DB & Web Data
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Update scraper data" || exit 0
+          git push
