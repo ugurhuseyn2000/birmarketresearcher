@@ -3,18 +3,22 @@ import sqlite3
 import requests
 from datetime import date, timedelta
 
-TOKEN = os.environ["BOT_TOKEN"]
+TOKEN = os.environ["BOT_TOKEN"].strip()
 URL = "https://" + "api.telegram.org" + f"/bot{TOKEN}"
 DB_PATH = "birmarket.db"
 
 def get_updates(offset=None):
+    requests.get(f"{URL}/deleteWebhook")
     params = {"timeout": 5}
     if offset:
         params["offset"] = offset
-    return requests.get(f"{URL}/getUpdates", params=params).json().get("result", [])
+    res = requests.get(f"{URL}/getUpdates", params=params).json()
+    print("Telegram cavabi:", res)
+    return res.get("result", [])
 
 def send_msg(chat_id, text):
-    requests.post(f"{URL}/sendMessage", json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
+    r = requests.post(f"{URL}/sendMessage", json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
+    print("Gonderildi:", r.json())
 
 def query_sales(filter_type, value, days=1):
     if not os.path.exists(DB_PATH):
