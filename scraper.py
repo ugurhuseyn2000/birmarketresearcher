@@ -4,6 +4,9 @@ import time
 from datetime import date, timedelta
 
 DB_PATH = "birmarket.db"
+BASE_ORDER = "https://" + "umico.az/mp-order/api/v2/anonymous-carts"
+BASE_CAT = "https://" + "mp-catalog.umico.az/api/v1/products"
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
     "Accept": "application/json",
@@ -35,11 +38,11 @@ def init_db():
     return conn
 
 def create_cart():
-    r = requests.post("https://umico.az", headers=HEADERS, json={})
+    r = requests.post(BASE_ORDER, headers=HEADERS, json={})
     return r.json()["data"]["id"]
 
 def check_stock_and_seller(cart_id, product):
-    url = f"https://umico.az{cart_id}/line-items"
+    url = f"{BASE_ORDER}/{cart_id}/line-items"
     seller_info = product.get("default_offer", {}).get("seller", {}).get("marketing_name", {})
     payload = {
         "product_id": product["id"],
@@ -75,7 +78,7 @@ def run():
     cart_id = create_cart()
 
     for page in range(1, 6):
-        cat_url = f"https://umico.az{page}&per_page=48&sort=category_popular_score"
+        cat_url = f"{BASE_CAT}?page={page}&per_page=48&sort=category_popular_score"
         resp = requests.get(cat_url, headers=HEADERS).json()
         products = resp.get("products", [])
         if not products:
