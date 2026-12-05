@@ -41,16 +41,19 @@ def init_db():
 
 def get_leaf_categories():
     r = requests.get(CAT_LIST_URL, headers=HEADERS, timeout=15).json()
-    cats = r.get("categories", [])
+    cats = r if isinstance(r, list) else (r.get("categories") or r.get("data") or [])
     leaf_ids = []
     def walk(nodes):
         for n in nodes:
-            children = n.get("children", [])
-            if not children:
+            if not isinstance(n, dict):
+                continue
+            children = n.get("children") or n.get("subcategories") or []
+            if not children and "id" in n:
                 leaf_ids.append(n["id"])
             else:
                 walk(children)
     walk(cats)
+    print(f"Tapilan kateqoriya sayi: {len(leaf_ids)}")
     return leaf_ids
 
 def create_cart():
@@ -107,6 +110,7 @@ def export_web_json(conn):
     ]
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
+    print(f"data.json yazildi. Umumi setir sayi: {len(data)}")
 
 def run():
     conn = init_db()
@@ -115,41 +119,56 @@ def run():
     yesterday = str(date.today() - timedelta(days=1))
 
     cat_ids = get_leaf_categories()
-    for cid in cat_ids:
-        page = 1
-        while True:
-            try:
-                cat_url = f"{BASE_CAT}?page={page}&category_id={cid}&per_page=48&sort=category_popular_score"
-                resp = requests.get(cat_url, headers=HEADERS, timeout=15).json()
-                products = resp.get("products", [])
-                if not products:
+    # Eger kateqoriya tapilmasa, umumi kataloqu (ilk 20 sehife) skan etsin
+    targets = [(cid, 1) for cid in cat_ids] if cat_ids else [(None, p) for p in range(1, 21)]
+
+    if cat_ids:
+        for cid in cat_ids:
+            page = 1
+            while True:
+                try:
+                    cat_url = f"{BASE_CAT}?page={page}&category_id={cid}&per_page=48&sort=category_popular_score"
+                    resp = requests.get(cat_url, headers=HEADERS, timeout=15).json()
+                    products = resp.get("products", [])
+                    if not products:
+                        break
+                    with ThreadPoolExecutor(max_workers=10) as ex:
+                        all_results = list(ex.map(fetch_product_stock, products))
+                    save_items(c, all_results, today, yesterday)
+                    conn.commit()
+                    page += 1
+                except Exception:
                     break
-
-                with ThreadPoolExecutor(max_workers=10) as ex:
-                    all_results = list(ex.map(fetch_product_stock, products))
-
-                for items in all_results:
-                    for it in items:
-                        c.execute("INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?, ?)",
-                                  (it["offer_id"], it["product_id"], it["product_name"],
-                                   it["category_id"], it["category_name"], it["seller_name"]))
-
-                        c.execute("SELECT stock_qty FROM daily_sales WHERE offer_id=? AND snap_date=?",
-                                  (it["offer_id"], yesterday))
-                        row = c.fetchone()
-                        sold = (row[0] - it["stock"]) if (row and row[0] > it["stock"]) else 0
-                        rev = round(sold * it["price"], 2)
-
-                        c.execute("""INSERT OR REPLACE INTO daily_sales
-                            (offer_id, snap_date, price, stock_qty, sold_qty, revenue)
-                            VALUES (?, ?, ?, ?, ?, ?)""",
-                            (it["offer_id"], today, it["price"], it["stock"], sold, rev))
-                conn.commit()
-                page += 1
-            except Exception:
+    else:
+        for _, page in targets:
+            cat_url = f"{BASE_CAT}?page={page}&per_page=48&sort=category_popular_score"
+            resp = requests.get(cat_url, headers=HEADERS, timeout=15).json()
+            products = resp.get("products", [])
+            if not products:
                 break
+            with ThreadPoolExecutor(max_workers=10) as ex:
+                all_results = list(ex.map(fetch_product_stock, products))
+            save_items(c, all_results, today, yesterday)
+            conn.commit()
+
     export_web_json(conn)
     conn.close()
+
+def save_items(c, all_results, today, yesterday):
+    for items in all_results:
+        for it in items:
+            c.execute("INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?, ?)",
+                      (it["offer_id"], it["product_id"], it["product_name"],
+                       it["category_id"], it["category_name"], it["seller_name"]))
+            c.execute("SELECT stock_qty FROM daily_sales WHERE offer_id=? AND snap_date=?",
+                      (it["offer_id"], yesterday))
+            row = c.fetchone()
+            sold = (row[0] - it["stock"]) if (row and row[0] > it["stock"]) else 0
+            rev = round(sold * it["price"], 2)
+            c.execute("""INSERT OR REPLACE INTO daily_sales
+                (offer_id, snap_date, price, stock_qty, sold_qty, revenue)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                (it["offer_id"], today, it["price"], it["stock"], sold, rev))
 
 if __name__ == "__main__":
     run()
