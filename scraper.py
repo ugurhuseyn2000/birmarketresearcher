@@ -1,12 +1,13 @@
 import sqlite3
 import requests
+import json
 from datetime import date, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 DB_PATH = "birmarket.db"
-BASE_ORDER = "https://umico.az"
-BASE_CAT = "https://umico.az"
-CAT_LIST_URL = "https://umico.az"
+BASE_ORDER = "https://" + "umico.az/mp-order/api/v2/anonymous-carts"
+BASE_CAT = "https://" + "mp-catalog.umico.az/api/v1/products"
+CAT_LIST_URL = "https://" + "mp-catalog.umico.az/api/v1/categories"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -88,6 +89,25 @@ def fetch_product_stock(product):
     except Exception:
         return []
 
+def export_web_json(conn):
+    c = conn.cursor()
+    sql = """
+        SELECT p.product_id, p.product_name, p.category_name, p.seller_name,
+               s.snap_date, s.price, s.stock_qty, s.sold_qty, s.revenue
+        FROM daily_sales s
+        JOIN products p ON s.offer_id = p.offer_id
+        ORDER BY s.snap_date DESC, s.sold_qty DESC
+    """
+    rows = c.execute(sql).fetchall()
+    data = [
+        {
+            "pid": r[0], "name": r[1], "cat": r[2], "seller": r[3],
+            "date": r[4], "price": r[5], "stock": r[6], "sold": r[7], "rev": r[8]
+        } for r in rows
+    ]
+    with open("data.json", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
 def run():
     conn = init_db()
     c = conn.cursor()
@@ -95,8 +115,6 @@ def run():
     yesterday = str(date.today() - timedelta(days=1))
 
     cat_ids = get_leaf_categories()
-    print(f"Tapilan kateqoriya sayi: {len(cat_ids)}")
-
     for cid in cat_ids:
         page = 1
         while True:
@@ -130,6 +148,7 @@ def run():
                 page += 1
             except Exception:
                 break
+    export_web_json(conn)
     conn.close()
 
 if __name__ == "__main__":
