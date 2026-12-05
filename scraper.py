@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 DB_PATH = "birmarket.db"
 BASE_ORDER = "https://" + "umico.az/mp-order/api/v2/anonymous-carts"
 BASE_CAT = "https://" + "mp-catalog.umico.az/api/v1/products"
-CAT_LIST_URL = "https://" + "mp-catalog.umico.az/api/v1/categories"
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -38,23 +37,6 @@ def init_db():
     )""")
     conn.commit()
     return conn
-
-def get_leaf_categories():
-    r = requests.get(CAT_LIST_URL, headers=HEADERS, timeout=15).json()
-    cats = r if isinstance(r, list) else (r.get("categories") or r.get("data") or [])
-    leaf_ids = []
-    def walk(nodes):
-        for n in nodes:
-            if not isinstance(n, dict):
-                continue
-            children = n.get("children") or n.get("subcategories") or []
-            if not children and "id" in n:
-                leaf_ids.append(n["id"])
-            else:
-                walk(children)
-    walk(cats)
-    print(f"Tapilan kateqoriya sayi: {len(leaf_ids)}")
-    return leaf_ids
 
 def create_cart():
     r = requests.post(BASE_ORDER, headers=HEADERS, json={}, timeout=15)
@@ -112,63 +94,62 @@ def export_web_json(conn):
         json.dump(data, f, ensure_ascii=False)
     print(f"data.json yazildi. Umumi setir sayi: {len(data)}")
 
+def check_cat_first_page(cid):
+    try:
+        cat_url = f"{BASE_CAT}?page=1&category_id={cid}&per_page=48&sort=category_popular_score"
+        resp = requests.get(cat_url, headers=HEADERS, timeout=10).json()
+        if resp.get("products"):
+            return cid
+    except Exception:
+        pass
+    return None
+
 def run():
     conn = init_db()
     c = conn.cursor()
     today = str(date.today())
     yesterday = str(date.today() - timedelta(days=1))
 
-    cat_ids = get_leaf_categories()
-    # Eger kateqoriya tapilmasa, umumi kataloqu (ilk 20 sehife) skan etsin
-    targets = [(cid, 1) for cid in cat_ids] if cat_ids else [(None, p) for p in range(1, 21)]
+    # Aktiv kateqoriya ID-lerini paralel tapir (1-3500 arasi)
+    with ThreadPoolExecutor(max_workers=25) as ex:
+        found = list(ex.map(check_cat_first_page, range(1, 3501)))
+    active_cats = [cid for cid in found if cid is not None]
+    print(f"Aktiv kateqoriya sayi: {len(active_cats)}")
 
-    if cat_ids:
-        for cid in cat_ids:
-            page = 1
-            while True:
-                try:
-                    cat_url = f"{BASE_CAT}?page={page}&category_id={cid}&per_page=48&sort=category_popular_score"
-                    resp = requests.get(cat_url, headers=HEADERS, timeout=15).json()
-                    products = resp.get("products", [])
-                    if not products:
-                        break
-                    with ThreadPoolExecutor(max_workers=10) as ex:
-                        all_results = list(ex.map(fetch_product_stock, products))
-                    save_items(c, all_results, today, yesterday)
-                    conn.commit()
-                    page += 1
-                except Exception:
+    for cid in active_cats:
+        page = 1
+        while True:
+            try:
+                cat_url = f"{BASE_CAT}?page={page}&category_id={cid}&per_page=48&sort=category_popular_score"
+                resp = requests.get(cat_url, headers=HEADERS, timeout=15).json()
+                products = resp.get("products", [])
+                if not products:
                     break
-    else:
-        for _, page in targets:
-            cat_url = f"{BASE_CAT}?page={page}&per_page=48&sort=category_popular_score"
-            resp = requests.get(cat_url, headers=HEADERS, timeout=15).json()
-            products = resp.get("products", [])
-            if not products:
+
+                with ThreadPoolExecutor(max_workers=12) as ex:
+                    all_results = list(ex.map(fetch_product_stock, products))
+
+                for items in all_results:
+                    for it in items:
+                        c.execute("INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?, ?)",
+                                  (it["offer_id"], it["product_id"], it["product_name"],
+                                   it["category_id"], it["category_name"], it["seller_name"]))
+                        c.execute("SELECT stock_qty FROM daily_sales WHERE offer_id=? AND snap_date=?",
+                                  (it["offer_id"], yesterday))
+                        row = c.fetchone()
+                        sold = (row[0] - it["stock"]) if (row and row[0] > it["stock"]) else 0
+                        rev = round(sold * it["price"], 2)
+                        c.execute("""INSERT OR REPLACE INTO daily_sales
+                            (offer_id, snap_date, price, stock_qty, sold_qty, revenue)
+                            VALUES (?, ?, ?, ?, ?, ?)""",
+                            (it["offer_id"], today, it["price"], it["stock"], sold, rev))
+                conn.commit()
+                page += 1
+            except Exception:
                 break
-            with ThreadPoolExecutor(max_workers=10) as ex:
-                all_results = list(ex.map(fetch_product_stock, products))
-            save_items(c, all_results, today, yesterday)
-            conn.commit()
 
     export_web_json(conn)
     conn.close()
-
-def save_items(c, all_results, today, yesterday):
-    for items in all_results:
-        for it in items:
-            c.execute("INSERT OR REPLACE INTO products VALUES (?, ?, ?, ?, ?, ?)",
-                      (it["offer_id"], it["product_id"], it["product_name"],
-                       it["category_id"], it["category_name"], it["seller_name"]))
-            c.execute("SELECT stock_qty FROM daily_sales WHERE offer_id=? AND snap_date=?",
-                      (it["offer_id"], yesterday))
-            row = c.fetchone()
-            sold = (row[0] - it["stock"]) if (row and row[0] > it["stock"]) else 0
-            rev = round(sold * it["price"], 2)
-            c.execute("""INSERT OR REPLACE INTO daily_sales
-                (offer_id, snap_date, price, stock_qty, sold_qty, revenue)
-                VALUES (?, ?, ?, ?, ?, ?)""",
-                (it["offer_id"], today, it["price"], it["stock"], sold, rev))
 
 if __name__ == "__main__":
     run()
