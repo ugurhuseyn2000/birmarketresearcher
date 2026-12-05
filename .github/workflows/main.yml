@@ -2,8 +2,8 @@ name: Birmarket Tracker & Bot
 
 on:
   schedule:
-    - cron: '0 23 * * *'
-  workflow_dispatch:
+    - cron: '0 23 * * *' # Hər gecə 03:00-da bütün bazanı yeniləyir
+  workflow_dispatch:      # Hər 5 dəqiqədə bot mesajlarına baxır
 
 permissions:
   contents: write
