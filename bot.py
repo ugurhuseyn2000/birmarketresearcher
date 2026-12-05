@@ -4,7 +4,7 @@ import requests
 from datetime import date, timedelta
 
 TOKEN = os.environ["BOT_TOKEN"]
-URL = f"https://telegram.org{TOKEN}"
+URL = "https://" + "api.telegram.org" + f"/bot{TOKEN}"
 DB_PATH = "birmarket.db"
 
 def get_updates(offset=None):
