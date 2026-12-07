@@ -1,127 +1,262 @@
 <!DOCTYPE html>
 <html lang="az">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Birmarket Bazar Araşdırması</title>
-<style>
-  body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-  h1 { color: #38bdf8; font-size: 22px; margin-bottom: 15px; }
-  .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; background: #1e293b; padding: 15px; border-radius: 10px; }
-  input, select { padding: 10px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 14px; }
-  .stats { margin-bottom: 15px; font-size: 14px; color: #94a3b8; }
-  table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 10px; overflow: hidden; }
-  th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; font-size: 14px; }
-  th { background: #334155; color: #38bdf8; }
-  tr:hover { background: #263349; }
-  .num { font-weight: bold; color: #4ade80; }
-  .badge { background: #334155; padding: 3px 7px; border-radius: 4px; font-size: 12px; display: inline-block; margin: 2px; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101923">
+  <title>Birmarket stok monitoru</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101923;
+      --surface: #182633;
+      --surface-raised: #203342;
+      --line: #304656;
+      --text: #edf4f7;
+      --muted: #9cb0bc;
+      --accent: #60d4c2;
+      --warning: #ffca70;
+      --danger: #ff8585;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 system-ui, sans-serif;
+    }
+    main { max-width: 1440px; margin: 0 auto; }
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+    h1 { margin: 0; font-size: 24px; font-weight: 650; }
+    .subtitle { margin: 5px 0 0; color: var(--muted); }
+    #connection { color: var(--muted); text-align: right; }
+    #connection.error { color: var(--danger); }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1px;
+      margin-bottom: 18px;
+      border: 1px solid var(--line);
+      background: var(--line);
+    }
+    .stat { min-height: 76px; padding: 13px 16px; background: var(--surface); }
+    .stat-label { display: block; color: var(--muted); font-size: 12px; }
+    .stat-value { display: block; margin-top: 5px; font-size: 20px; font-weight: 650; }
+    .filters {
+      display: grid;
+      grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) 170px;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    input, select {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 8px 10px;
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+    }
+    .table-wrap { overflow: auto; border: 1px solid var(--line); }
+    table { width: 100%; min-width: 900px; border-collapse: collapse; }
+    th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--surface-raised);
+      color: #b7c8d1;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: #1a2a37; }
+    td.product { min-width: 310px; }
+    .product-name { display: block; max-width: 520px; font-weight: 550; }
+    .meta { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .numeric { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .stock { color: var(--accent); font-weight: 700; }
+    .sold { color: var(--warning); font-weight: 650; }
+    .empty { padding: 32px 12px; color: var(--muted); text-align: center; }
+    footer { padding: 12px 0; color: var(--muted); font-size: 12px; }
+    @media (max-width: 760px) {
+      body { padding: 16px 12px; }
+      header { display: block; }
+      h1 { font-size: 20px; }
+      #connection { margin-top: 10px; text-align: left; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .filters { grid-template-columns: 1fr 1fr; }
+      .filters input:first-child { grid-column: 1 / -1; }
+    }
+  </style>
 </head>
 <body>
-<h1>📊 Birmarket Satış Analitikası (Cəmlənmiş)</h1>
-<div class="filters">
-  <input type="text" id="qSearch" placeholder="Məhsul adı və ya kodu..." oninput="render()">
-  <input type="text" id="qSeller" placeholder="Satıcı adı..." oninput="render()">
-  <input type="text" id="qCat" placeholder="Kateqoriya..." oninput="render()">
-  <input type="date" id="dFrom" onchange="render()">
-  <input type="date" id="dTo" onchange="render()">
-  <select id="sortBy" onchange="render()">
-    <option value="sold">Ən çox satılan (Say)</option>
-    <option value="rev">Ən çox dövriyyə (AZN)</option>
-    <option value="stock">Ən çox qalıq</option>
-  </select>
-</div>
-<div class="stats" id="stats">Yüklənir...</div>
-<table>
-  <thead>
-    <tr>
-      <th>Məhsul (Kod)</th>
-      <th>Kateqoriya</th>
-      <th>Satıcılar</th>
-      <th>Orta Qiymət</th>
-      <th>Cari Qalıq</th>
-      <th>Cəmi Satış</th>
-      <th>Cəmi Dövriyyə</th>
-    </tr>
-  </thead>
-  <tbody id="tbody"></tbody>
-</table>
-<script>
-let allData = [];
-fetch('data.json?t=' + Date.now()).then(r => r.json()).then(d => { allData = d; render(); });
+  <main>
+    <header>
+      <div>
+        <h1>Birmarket stok monitoru</h1>
+        <p class="subtitle">Məhsul təklifi, cari qalıq və son stok dəyişməsi</p>
+      </div>
+      <div id="connection" role="status">Məlumat yüklənir...</div>
+    </header>
 
-function render() {
-  const s = document.getElementById('qSearch').value.toLowerCase();
-  const sel = document.getElementById('qSeller').value.toLowerCase();
-  const c = document.getElementById('qCat').value.toLowerCase();
-  const df = document.getElementById('dFrom').value;
-  const dt = document.getElementById('dTo').value;
-  const sortBy = document.getElementById('sortBy').value;
+    <section class="stats" aria-label="Ümumi göstəricilər">
+      <div class="stat"><span class="stat-label">Məhsul</span><strong class="stat-value" id="product-count">0</strong></div>
+      <div class="stat"><span class="stat-label">Təklif</span><strong class="stat-value" id="offer-count">0</strong></div>
+      <div class="stat"><span class="stat-label">Mövcud stok</span><strong class="stat-value" id="stock-total">0</strong></div>
+      <div class="stat"><span class="stat-label">Son ölçmələrdə azalma</span><strong class="stat-value" id="sold-total">0</strong></div>
+    </section>
 
-  // Tarix və mətn filtri
-  const filtered = allData.filter(x => {
-    if (s && !(`${x.name} ${x.pid}`.toLowerCase().includes(s))) return false;
-    if (sel && !x.seller.toLowerCase().includes(sel)) return false;
-    if (c && !x.cat.toLowerCase().includes(c)) return false;
-    if (df && x.date < df) return false;
-    if (dt && x.date > dt) return false;
-    return true;
-  });
+    <section class="filters" aria-label="Məhsul filtrləri">
+      <input id="search" type="search" placeholder="Məhsul adı, kod və ya offer ID" aria-label="Məhsul axtar">
+      <input id="seller" type="search" placeholder="Satıcı" aria-label="Satıcıya görə filter">
+      <input id="category" type="search" placeholder="Kateqoriya" aria-label="Kateqoriyaya görə filter">
+      <select id="sort" aria-label="Sıralama">
+        <option value="latest">Ən son yoxlanılan</option>
+        <option value="stock">Ən çox qalıq</option>
+        <option value="sold">Ən çox azalma</option>
+        <option value="price">Ən ucuz</option>
+      </select>
+    </section>
 
-  // Eyni kodlu (pid) məhsulları cəmlə
-  const grouped = {};
-  for (const x of filtered) {
-    if (!grouped[x.pid]) {
-      grouped[x.pid] = {
-        pid: x.pid,
-        name: x.name,
-        cat: x.cat,
-        sellers: new Set(),
-        prices: [],
-        latestDate: x.date,
-        stock: x.stock,
-        sold: 0,
-        rev: 0
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Məhsul / kod</th>
+            <th>Kateqoriya</th>
+            <th>Satıcı</th>
+            <th>Qiymət</th>
+            <th>Cari qalıq</th>
+            <th>Azalma</th>
+            <th>Son yoxlama</th>
+          </tr>
+        </thead>
+        <tbody id="rows"><tr><td class="empty" colspan="7">Məlumat yüklənir...</td></tr></tbody>
+      </table>
+    </div>
+    <footer>Stok API-də görünən offer_quantity-dir. Azalma son iki ölçmə arasındakı fərqdir. Səhifə datanı hər dəqiqə yeniləyir.</footer>
+  </main>
+
+  <script>
+    let sourceData = [];
+    let currentOffers = [];
+    const byId = (id) => document.getElementById(id);
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+      })[char]);
+    }
+
+    function timestampOf(item) {
+      const value = item.timestamp || item.date || "";
+      const parsed = Date.parse(value);
+      return Number.isNaN(parsed) ? 0 : parsed;
+    }
+
+    function formatTime(value) {
+      if (!value) return "—";
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) return escapeHtml(value);
+      return new Intl.DateTimeFormat("az-AZ", {
+        dateStyle: "short", timeStyle: "short"
+      }).format(parsed);
+    }
+
+    function normalizeRows(data) {
+      const latest = new Map();
+      for (const item of data) {
+        const key = item.offer_id ?? `${item.pid ?? item.product_id}:${item.seller ?? ""}`;
+        const previous = latest.get(String(key));
+        if (!previous || timestampOf(item) >= timestampOf(previous)) {
+          latest.set(String(key), item);
+        }
+      }
+      return Array.from(latest.values());
+    }
+
+    function render() {
+      const query = byId("search").value.trim().toLowerCase();
+      const sellerQuery = byId("seller").value.trim().toLowerCase();
+      const categoryQuery = byId("category").value.trim().toLowerCase();
+      const sortBy = byId("sort").value;
+      let rows = currentOffers.filter((item) => {
+        const text = `${item.name ?? ""} ${item.pid ?? item.product_id ?? ""} ${item.offer_id ?? ""}`.toLowerCase();
+        return (!query || text.includes(query))
+          && (!sellerQuery || String(item.seller ?? "").toLowerCase().includes(sellerQuery))
+          && (!categoryQuery || String(item.cat ?? "").toLowerCase().includes(categoryQuery));
+      });
+
+      const sorters = {
+        latest: (a, b) => timestampOf(b) - timestampOf(a),
+        stock: (a, b) => Number(b.stock || 0) - Number(a.stock || 0),
+        sold: (a, b) => Number(b.sold || 0) - Number(a.sold || 0),
+        price: (a, b) => Number(a.price || 0) - Number(b.price || 0)
       };
+      rows.sort(sorters[sortBy] || sorters.latest);
+
+      byId("product-count").textContent = new Intl.NumberFormat("az-AZ").format(
+        new Set(rows.map((item) => item.pid ?? item.product_id)).size
+      );
+      byId("offer-count").textContent = new Intl.NumberFormat("az-AZ").format(rows.length);
+      byId("stock-total").textContent = new Intl.NumberFormat("az-AZ").format(
+        rows.reduce((sum, item) => sum + Number(item.stock || 0), 0)
+      );
+      byId("sold-total").textContent = new Intl.NumberFormat("az-AZ").format(
+        rows.reduce((sum, item) => sum + Number(item.sold || 0), 0)
+      );
+
+      if (!rows.length) {
+        byId("rows").innerHTML = '<tr><td class="empty" colspan="7">Uyğun məhsul tapılmadı</td></tr>';
+        return;
+      }
+      byId("rows").innerHTML = rows.slice(0, 1000).map((item) => `
+        <tr>
+          <td class="product"><span class="product-name">${escapeHtml(item.name)}</span><span class="meta">Kod: ${escapeHtml(item.pid ?? item.product_id)} · Offer: ${escapeHtml(item.offer_id ?? "—")}</span></td>
+          <td>${escapeHtml(item.cat)}</td>
+          <td>${escapeHtml(item.seller)}</td>
+          <td class="numeric">${Number(item.price || 0).toFixed(2)} ₼</td>
+          <td class="numeric stock">${Number(item.stock || 0)} əd</td>
+          <td class="numeric sold">${Number(item.sold || 0)} əd</td>
+          <td class="numeric">${formatTime(item.timestamp || item.date)}</td>
+        </tr>
+      `).join("");
     }
-    const g = grouped[x.pid];
-    g.sellers.add(x.seller);
-    g.prices.push(x.price);
-    g.sold += x.sold;
-    g.rev += x.rev;
-    if (x.date > g.latestDate) {
-      g.latestDate = x.date;
-      g.stock = x.stock;
-    } else if (x.date === g.latestDate) {
-      g.stock += x.stock;
+
+    async function loadData() {
+      const status = byId("connection");
+      try {
+        const response = await fetch(`data.json?updated=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!Array.isArray(data)) throw new Error("data.json formatı siyahı deyil");
+        sourceData = data;
+        currentOffers = normalizeRows(sourceData);
+        status.classList.remove("error");
+        status.textContent = `Son yenilənmə: ${new Intl.DateTimeFormat("az-AZ", {
+          dateStyle: "short", timeStyle: "medium"
+        }).format(new Date())}`;
+        render();
+      } catch (error) {
+        status.classList.add("error");
+        status.textContent = `Data yüklənmədi: ${error.message}`;
+      }
     }
-  }
 
-  let list = Object.values(grouped);
-  list.sort((a, b) => b[sortBy] - a[sortBy]);
-
-  const totalSold = list.reduce((acc, i) => acc + i.sold, 0);
-  const totalRev = list.reduce((acc, i) => acc + i.rev, 0);
-  document.getElementById('stats').innerHTML =
-    `Unikal məhsul: <b>${list.length}</b> | Cəmi satış: <b>${totalSold} əd</b> | Cəmi dövriyyə: <b>${totalRev.toFixed(2)} ₼</b>`;
-
-  document.getElementById('tbody').innerHTML = list.slice(0, 300).map(x => {
-    const avgPrice = x.prices.reduce((a, b) => a + b, 0) / x.prices.length;
-    const sellersHtml = Array.from(x.sellers).map(sn => `<span class="badge">${sn}</span>`).join('');
-    return `
-      <tr>
-        <td><b>${x.name}</b><br><small style="color:#94a3b8">Kod: ${x.pid}</small></td>
-        <td>${x.cat}</td>
-        <td>${sellersHtml}</td>
-        <td>${avgPrice.toFixed(2)} ₼</td>
-        <td>${x.stock} əd</td>
-        <td class="num">${x.sold} əd</td>
-        <td class="num">${x.rev.toFixed(2)} ₼</td>
-      </tr>
-    `;
-  }).join('');
-}
-</script>
+    for (const id of ["search", "seller", "category", "sort"]) {
+      byId(id).addEventListener(id === "sort" ? "change" : "input", render);
+    }
+    loadData();
+    setInterval(loadData, 60000);
+  </script>
 </body>
 </html>
