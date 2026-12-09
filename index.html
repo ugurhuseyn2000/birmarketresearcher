@@ -174,14 +174,26 @@
 
     function normalizeRows(data) {
       const latest = new Map();
+      const totals = new Map();
+
       for (const item of data) {
         const key = item.offer_id ?? `${item.pid ?? item.product_id}:${item.seller ?? ""}`;
-        const previous = latest.get(String(key));
+        const stringKey = String(key);
+        const total = totals.get(stringKey) || { sold: 0, rev: 0 };
+        total.sold += Number(item.sold || 0);
+        total.rev += Number(item.rev || 0);
+        totals.set(stringKey, total);
+
+        const previous = latest.get(stringKey);
         if (!previous || timestampOf(item) >= timestampOf(previous)) {
-          latest.set(String(key), item);
+          latest.set(stringKey, item);
         }
       }
-      return Array.from(latest.values());
+
+      return Array.from(latest.entries()).map(([key, item]) => {
+        const total = totals.get(key) || { sold: 0, rev: 0 };
+        return { ...item, sold: total.sold, rev: total.rev };
+      });
     }
 
     function render() {
