@@ -41,7 +41,7 @@
     #connection.error { color: var(--danger); }
     .stats {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 1px;
       margin-bottom: 18px;
       border: 1px solid var(--line);
@@ -52,7 +52,7 @@
     .stat-value { display: block; margin-top: 5px; font-size: 20px; font-weight: 650; }
     .filters {
       display: grid;
-      grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) 170px;
+      grid-template-columns: minmax(220px, 2fr) minmax(150px, 1fr) minmax(150px, 1fr) 150px 150px 150px;
       gap: 8px;
       margin-bottom: 12px;
     }
@@ -112,13 +112,16 @@
       <div class="stat"><span class="stat-label">Məhsul</span><strong class="stat-value" id="product-count">0</strong></div>
       <div class="stat"><span class="stat-label">Təklif</span><strong class="stat-value" id="offer-count">0</strong></div>
       <div class="stat"><span class="stat-label">Mövcud stok</span><strong class="stat-value" id="stock-total">0</strong></div>
-      <div class="stat"><span class="stat-label">Son ölçmələrdə azalma</span><strong class="stat-value" id="sold-total">0</strong></div>
+      <div class="stat"><span class="stat-label">Azalmaya görə satış</span><strong class="stat-value" id="sold-total">0</strong></div>
+      <div class="stat"><span class="stat-label">Satış dəyəri</span><strong class="stat-value" id="revenue-total">0 ₼</strong></div>
     </section>
 
     <section class="filters" aria-label="Məhsul filtrləri">
       <input id="search" type="search" placeholder="Məhsul adı, kod və ya offer ID" aria-label="Məhsul axtar">
       <input id="seller" type="search" placeholder="Satıcı" aria-label="Satıcıya görə filter">
       <input id="category" type="search" placeholder="Kateqoriya" aria-label="Kateqoriyaya görə filter">
+      <input id="dFrom" type="date" aria-label="Başlanğıc tarixi">
+      <input id="dTo" type="date" aria-label="Son tarix">
       <select id="sort" aria-label="Sıralama">
         <option value="latest">Ən son yoxlanılan</option>
         <option value="stock">Ən çox qalıq</option>
@@ -137,10 +140,11 @@
             <th>Qiymət</th>
             <th>Cari qalıq</th>
             <th>Azalma</th>
+            <th>Satış dəyəri</th>
             <th>Son yoxlama</th>
           </tr>
         </thead>
-        <tbody id="rows"><tr><td class="empty" colspan="7">Məlumat yüklənir...</td></tr></tbody>
+        <tbody id="rows"><tr><td class="empty" colspan="8">Məlumat yüklənir...</td></tr></tbody>
       </table>
     </div>
     <footer>Stok API-də görünən offer_quantity-dir. Azalma son iki ölçmə arasındakı fərqdir. Səhifə datanı hər dəqiqə yeniləyir.</footer>
@@ -201,7 +205,17 @@
       const sellerQuery = byId("seller").value.trim().toLowerCase();
       const categoryQuery = byId("category").value.trim().toLowerCase();
       const sortBy = byId("sort").value;
-      let rows = currentOffers.filter((item) => {
+      const df = byId("dFrom")?.value || "";
+      const dt = byId("dTo")?.value || "";
+      const dateFilteredData = sourceData.filter((item) => {
+        const date = String(item.date || item.timestamp || "").slice(0, 10);
+        if (df && date < df) return false;
+        if (dt && date > dt) return false;
+        return true;
+      });
+      const rowsFromSelectedPeriod = normalizeRows(dateFilteredData);
+
+      let rows = rowsFromSelectedPeriod.filter((item) => {
         const text = `${item.name ?? ""} ${item.pid ?? item.product_id ?? ""} ${item.offer_id ?? ""}`.toLowerCase();
         return (!query || text.includes(query))
           && (!sellerQuery || String(item.seller ?? "").toLowerCase().includes(sellerQuery))
@@ -226,9 +240,13 @@
       byId("sold-total").textContent = new Intl.NumberFormat("az-AZ").format(
         rows.reduce((sum, item) => sum + Number(item.sold || 0), 0)
       );
+      byId("revenue-total").textContent = `${new Intl.NumberFormat("az-AZ", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(rows.reduce((sum, item) => sum + Number(item.rev || 0), 0))} ₼`;
 
       if (!rows.length) {
-        byId("rows").innerHTML = '<tr><td class="empty" colspan="7">Uyğun məhsul tapılmadı</td></tr>';
+        byId("rows").innerHTML = '<tr><td class="empty" colspan="8">Uyğun məhsul tapılmadı</td></tr>';
         return;
       }
       byId("rows").innerHTML = rows.slice(0, 1000).map((item) => `
@@ -239,6 +257,7 @@
           <td class="numeric">${Number(item.price || 0).toFixed(2)} ₼</td>
           <td class="numeric stock">${Number(item.stock || 0)} əd</td>
           <td class="numeric sold">${Number(item.sold || 0)} əd</td>
+          <td class="numeric">${Number(item.rev || 0).toFixed(2)} ₼</td>
           <td class="numeric">${formatTime(item.timestamp || item.date)}</td>
         </tr>
       `).join("");
@@ -264,7 +283,7 @@
       }
     }
 
-    for (const id of ["search", "seller", "category", "sort"]) {
+    for (const id of ["search", "seller", "category", "dFrom", "dTo", "sort"]) {
       byId(id).addEventListener(id === "sort" ? "change" : "input", render);
     }
     loadData();
